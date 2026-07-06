@@ -1,0 +1,1 @@
+# TODO: Fix PDFData Type Error\n\n1. [ ] Create TODO.md (done)\n2. [ ] Edit server.ts to add missing PDFData properties\n3. [ ] Verify TypeScript compilation\n4. [ ] Test PDF generation endpoint\n5. [ ] attempt_completion
