@@ -94,7 +94,7 @@ export class Supplier extends Model {
 Supplier.init({
   id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
   name: { type: DataTypes.STRING, allowNull: false },
-  code: { type: DataTypes.STRING, unique: true, allowNull: false },
+  code: { type: DataTypes.STRING(191), unique: true, allowNull: false },
   email: { type: DataTypes.STRING },
   phone: { type: DataTypes.STRING },
   address: { type: DataTypes.TEXT },
@@ -131,7 +131,7 @@ export class PurchaseOrder extends Model {
 
 PurchaseOrder.init({
   id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-  po_number: { type: DataTypes.STRING, unique: true },
+  po_number: { type: DataTypes.STRING(191), unique: true },
   supplier_id: { type: DataTypes.INTEGER, allowNull: false },
   sheet_name: { type: DataTypes.STRING, allowNull: false },
   status: {
