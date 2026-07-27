@@ -524,16 +524,14 @@ app.use((req: Request, res: Response) => {
 async function startServer() {
   try {
     if (sequelize.getDialect() === 'mysql') {
-      await sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
+      try {
+        await sequelize.query(
+          `DELETE FROM articles WHERE po_id NOT IN (SELECT id FROM purchase_orders)`
+        );
+      } catch (_) {
+      }
     }
     await sequelize.sync({ alter: true });
-    if (sequelize.getDialect() === 'mysql') {
-      await sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
-      await sequelize.query(
-        `DELETE FROM articles WHERE po_id NOT IN (SELECT id FROM purchase_orders)`
-      );
-    }
-
     for (const code of ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'MGA']) {
       await ensureCurrency(code);
     }
