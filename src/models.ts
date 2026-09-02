@@ -1,57 +1,126 @@
-import { Sequelize, DataTypes, Model } from 'sequelize';
-import path from 'path';
-import 'dotenv/config';
+import { Sequelize, DataTypes, Model } from "sequelize";
+import fs from "node:fs";
+import path from "node:path";
+import "dotenv/config";
 
-const boolEnv = (value: string | undefined, fallback = false): boolean => {
-  if (value === undefined || value === null || value === '') return fallback;
-  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+const boolEnv = (
+  value: string | undefined,
+  fallback = false
+): boolean => {
+  if (value === undefined || value === null || value === "") {
+    return fallback;
+  }
+
+  return ["1", "true", "yes", "on"].includes(
+    String(value).toLowerCase()
+  );
+};
+
+const databaseUrl = process.env.DATABASE_URL || process.env.DB;
+const dialect = (process.env.DB_DIALECT || "").toLowerCase();
+
+const isMySqlUrl =
+  databaseUrl?.startsWith("mysql://") ||
+  databaseUrl?.startsWith("mysql2://");
+
+const isTiDb =
+  databaseUrl?.includes("tidbcloud.com") ||
+  process.env.DB_HOST?.includes("tidbcloud.com") ||
+  process.env.DB_HOST?.includes("tidb");
+
+const caPath =
+  process.env.DB_CA_PATH ||
+  (process.env.NODE_ENV === "production"
+    ? "/etc/secrets/isrgrootx1.pem"
+    : path.join(
+      process.cwd(),
+      "secrete_files",
+      "isrgrootx1.pem"
+    ));
+
+const getSslOptions = () => {
+  if (!fs.existsSync(caPath)) {
+    throw new Error(`Certificat CA introuvable : ${caPath}`);
+  }
+
+  console.log(`Certificat CA trouvé : ${caPath}`);
+
+  return {
+    ssl: {
+      ca: fs.readFileSync(caPath),
+      rejectUnauthorized: true,
+    },
+  };
 };
 
 const getDbConfig = () => {
-  const databaseUrl = process.env.DATABASE_URL || process.env.DB;
-  const dialect = (process.env.DB_DIALECT || '').toLowerCase();
-
-  if (databaseUrl && databaseUrl.startsWith('mysql')) {
+  // Connexion TiDB/MySQL avec DATABASE_URL
+  if (databaseUrl && isMySqlUrl) {
     return {
-      dialect: 'mysql' as const,
-      url: databaseUrl,
+      dialect: "mysql" as const,
       logging: boolEnv(process.env.DB_LOGGING),
+
+      // SSL obligatoire pour TiDB Cloud
+      ...(isTiDb
+        ? {
+          dialectOptions: getSslOptions(),
+        }
+        : {}),
     };
   }
 
-  if (dialect === 'mysql' || process.env.DB_HOST) {
+  // Connexion MySQL avec variables séparées
+  if (dialect === "mysql" || process.env.DB_HOST) {
     return {
-      dialect: 'mysql' as const,
-      host: process.env.DB_HOST || '127.0.0.1',
-      port: Number(process.env.DB_PORT || 3306),
-      database: process.env.DB_DATABASE || 'bc_automatique',
-      username: process.env.DB_USERNAME || 'root',
-      password: process.env.DB_PASSWORD || '',
+      dialect: "mysql" as const,
+      host: process.env.DB_HOST || "127.0.0.1",
+
+      // TiDB Cloud utilise le port 4000
+      port: Number(
+        process.env.DB_PORT || (isTiDb ? 4000 : 3306)
+      ),
+
+      database:
+        process.env.DB_DATABASE ||
+        process.env.DB_NAME ||
+        "bc_automatique",
+
+      username:
+        process.env.DB_USERNAME ||
+        process.env.DB_USER ||
+        "root",
+
+      password: process.env.DB_PASSWORD || "",
+
       logging: boolEnv(process.env.DB_LOGGING),
-      dialectOptions: {
-        charset: 'utf8mb4',
-      },
+
+      dialectOptions: isTiDb
+        ? getSslOptions()
+        : {
+          charset: "utf8mb4",
+        },
+
       define: {
-        charset: 'utf8mb4',
-        collate: 'utf8mb4_unicode_ci',
+        charset: "utf8mb4",
+        collate: "utf8mb4_unicode_ci",
       },
     };
   }
 
-  if (databaseUrl && databaseUrl.includes('libsql')) {
-    console.warn('⚠️ DB libsql détectée, fallback local SQLite utilisé par Sequelize. Pour hébergement, utilisez MySQL.');
-  }
-
+  // SQLite local
   return {
-    dialect: 'sqlite' as const,
-    storage: process.env.SQLITE_PATH || path.join(process.cwd(), 'database.sqlite'),
+    dialect: "sqlite" as const,
+    storage:
+      process.env.SQLITE_PATH ||
+      path.join(process.cwd(), "database.sqlite"),
     logging: boolEnv(process.env.DB_LOGGING),
   };
 };
 
 const config = getDbConfig() as any;
-const sequelize = config.url
-  ? new Sequelize(config.url, config)
+
+const sequelize = databaseUrl && isMySqlUrl
+  ? new Sequelize(databaseUrl, config)
   : new Sequelize(config);
 
 // --- Models ---
