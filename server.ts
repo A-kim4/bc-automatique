@@ -24,7 +24,8 @@ const app = express();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3001;
+const PORT = Number(process.env.PORT || 3000);
+const HOST = "0.0.0.0";
 
 // --- Middlewares ---
 app.use(cors());
@@ -523,24 +524,43 @@ app.use((req: Request, res: Response) => {
 // --- Lancement du serveur ---
 async function startServer() {
   try {
-    if (sequelize.getDialect() === 'mysql') {
+    console.log("Démarrage du serveur...");
+    console.log(`Port prévu : ${PORT}`);
+
+    console.log("Test de connexion à la base...");
+    await sequelize.authenticate();
+    console.log("Connexion MySQL/TiDB réussie");
+
+    if (sequelize.getDialect() === "mysql") {
       try {
-        await sequelize.query(
-          `DELETE FROM articles WHERE po_id NOT IN (SELECT id FROM purchase_orders)`
-        );
-      } catch (_) {
+        await sequelize.query(`
+          DELETE FROM articles
+          WHERE po_id NOT IN (
+            SELECT id FROM purchase_orders
+          )
+        `);
+
+        console.log("Nettoyage des articles terminé");
+      } catch (error) {
+        console.warn("Nettoyage ignoré :", error);
       }
     }
+
+    console.log("Synchronisation des modèles...");
     await sequelize.sync({ alter: true });
-    for (const code of ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'MGA']) {
+    console.log("Synchronisation terminée");
+
+    for (const code of ["EUR", "USD", "GBP", "CHF", "JPY", "MGA"]) {
+      console.log(`Vérification de la devise ${code}...`);
       await ensureCurrency(code);
     }
 
-    app.listen(PORT, () => {
-      console.log(`🚀 Serveur démarré sur le port ${PORT}`);
+    app.listen(PORT, HOST, () => {
+      console.log(`🚀 Serveur démarré sur http://${HOST}:${PORT}`);
     });
   } catch (error) {
-    console.error("❌ Erreur lors du démarrage du serveur:", error);
+    console.error("❌ Erreur lors du démarrage :", error);
+    process.exit(1);
   }
 }
 
